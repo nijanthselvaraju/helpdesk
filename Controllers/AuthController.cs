@@ -67,6 +67,14 @@ namespace TicketingSystem.API.Controllers
             });
         }
 
+        [HttpGet("check-token/{userId}")]
+        public async Task<IActionResult> CheckToken(int userId)
+        {
+            var user = await _context.Users.FindAsync(userId);
+            if (user == null) return NotFound();
+            return Ok(new { user.Id, user.Email, FcmToken = user.FcmToken ?? "NOT SAVED" });
+        }
+
         [HttpPost("register")]
         public async Task<IActionResult> Register([FromBody] RegisterRequest request)
         {
@@ -147,6 +155,18 @@ namespace TicketingSystem.API.Controllers
             });
         }
 
+        [HttpPost("device-token")]
+        public async Task<IActionResult> SaveDeviceToken([FromBody] DeviceTokenDto dto)
+        {
+            var user = await _context.Users.FindAsync(dto.UserId);
+            if (user == null) return NotFound();
+
+            user.FcmToken = dto.Token;
+            await _context.SaveChangesAsync();
+
+            return Ok(new { message = "Token saved" });
+        }
+
         private string GenerateJwtToken(User user, List<string> roles)
         {
             var claims = new List<Claim>
@@ -189,5 +209,11 @@ namespace TicketingSystem.API.Controllers
         public string Password { get; set; } = "";
         public string? FirstName { get; set; }
         public string? LastName { get; set; }
+    }
+
+    public class DeviceTokenDto
+    {
+        public int UserId { get; set; }
+        public string Token { get; set; } = "";
     }
 }

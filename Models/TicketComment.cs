@@ -12,6 +12,9 @@ namespace TicketingSystem.API.Models
 
         public string Message { get; set; } = "";
 
+        // Stored as JSON string: [{fileName, url, isImage}]
+        public string? AttachmentsJson { get; set; }
+
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     }
 }

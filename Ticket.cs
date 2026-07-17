@@ -24,5 +24,6 @@
         public User? AssignedTo { get; set; }
 
         public List<TicketComment> Comments { get; set; } = new();
+        public List<TicketAttachment> Attachments { get; set; } = new();
     }
 }

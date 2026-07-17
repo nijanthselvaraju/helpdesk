@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TicketingSystem.API.Models;
+using TicketingSystem.API.Services;
 using TicketingSystem.Data;
 
 namespace TicketingSystem.API.Controllers
@@ -10,10 +11,12 @@ namespace TicketingSystem.API.Controllers
     public class TicketCommentController : ControllerBase
     {
         private readonly AppDbContext _context;
+        private readonly NotificationHelper _notify;
 
-        public TicketCommentController(AppDbContext context)
+        public TicketCommentController(AppDbContext context, NotificationHelper notify)
         {
             _context = context;
+            _notify = notify;
         }
 
         // GET: api/ticket/5/comments
@@ -36,7 +39,10 @@ namespace TicketingSystem.API.Controllers
                     c.CreatedAt,
                     UserId = c.UserId,
                     UserName = c.User != null ? $"{c.User.FirstName} {c.User.LastName}" : "Unknown",
-                    UserEmail = c.User != null ? c.User.Email : ""
+                    UserEmail = c.User != null ? c.User.Email : "",
+                    Attachments = c.AttachmentsJson != null
+                        ? System.Text.Json.JsonSerializer.Deserialize<List<AttachmentItemDto>>(c.AttachmentsJson)
+                        : new List<AttachmentItemDto>()
                 })
                 .ToListAsync();
 
@@ -47,8 +53,8 @@ namespace TicketingSystem.API.Controllers
         [HttpPost]
         public async Task<IActionResult> AddComment(int ticketId, [FromBody] CreateCommentDto dto)
         {
-            if (string.IsNullOrWhiteSpace(dto.Message))
-                return BadRequest(new { message = "Message cannot be empty" });
+            if (string.IsNullOrWhiteSpace(dto.Message) && (dto.Attachments == null || dto.Attachments.Count == 0))
+                return BadRequest(new { message = "Message or attachment is required" });
 
             var ticket = await _context.Tickets.FindAsync(ticketId);
             if (ticket == null)
@@ -65,13 +71,20 @@ namespace TicketingSystem.API.Controllers
             {
                 TicketId = ticketId,
                 UserId = dto.UserId,
-                Message = dto.Message,
+                Message = dto.Message ?? "",
+                AttachmentsJson = dto.Attachments != null
+                    ? System.Text.Json.JsonSerializer.Serialize(dto.Attachments)
+                    : null,
                 CreatedAt = DateTime.UtcNow
             };
 
             _context.TicketComments.Add(comment);
             ticket.UpdatedAt = DateTime.UtcNow;
             await _context.SaveChangesAsync();
+
+            var commenter = await _context.Users.FindAsync(dto.UserId);
+            await _notify.NotifyCommentAddedAsync(ticketId,
+                commenter != null ? $"{commenter.FirstName} {commenter.LastName}" : "Someone");
 
             return Ok(new
             {
@@ -81,7 +94,8 @@ namespace TicketingSystem.API.Controllers
                 comment.CreatedAt,
                 UserId = user.Id,
                 UserName = $"{user.FirstName} {user.LastName}",
-                UserEmail = user.Email
+                UserEmail = user.Email,
+                Attachments = dto.Attachments ?? new()
             });
         }
 
@@ -105,6 +119,14 @@ namespace TicketingSystem.API.Controllers
     public class CreateCommentDto
     {
         public int UserId { get; set; }
-        public string Message { get; set; } = "";
+        public string? Message { get; set; }
+        public List<AttachmentItemDto>? Attachments { get; set; }
+    }
+
+    public class AttachmentItemDto
+    {
+        public string FileName { get; set; } = "";
+        public string Url { get; set; } = "";
+        public bool IsImage { get; set; }
     }
 }

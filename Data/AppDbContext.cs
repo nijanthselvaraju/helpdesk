@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Design;
 using TicketingSystem.API;
 using TicketingSystem.API.Models;
 
@@ -13,6 +14,7 @@ namespace TicketingSystem.Data
 
         public DbSet<Ticket> Tickets { get; set; }
         public DbSet<TicketComment> TicketComments { get; set; }
+        public DbSet<TicketAttachment> TicketAttachments { get; set; }
         public DbSet<Category> Categories { get; set; }
         public DbSet<User> Users { get; set; }
         public DbSet<Role> Roles { get; set; }
@@ -73,6 +75,13 @@ namespace TicketingSystem.Data
                 .WithMany()
                 .HasForeignKey(c => c.UserId)
                 .OnDelete(DeleteBehavior.Restrict);
+
+            // TicketAttachment - Ticket relationship
+            modelBuilder.Entity<TicketAttachment>()
+                .HasOne(a => a.Ticket)
+                .WithMany(t => t.Attachments)
+                .HasForeignKey(a => a.TicketId)
+                .OnDelete(DeleteBehavior.Cascade);
 
             // Configure UserRole junction table
             modelBuilder.Entity<UserRole>()
@@ -145,11 +154,11 @@ namespace TicketingSystem.Data
                 new RolePermission { Id = 10, RoleId = 1, PermissionId = 6 },
                 new RolePermission { Id = 18, RoleId = 1, PermissionId = 7 },
                 new RolePermission { Id = 19, RoleId = 1, PermissionId = 8 },
-                new RolePermission { Id = 24, RoleId = 1, PermissionId = 9 }, // SuperAdmin CanReopenTicket
-                new RolePermission { Id = 26, RoleId = 1, PermissionId = 10 }, // SuperAdmin CanViewAllTickets
-                new RolePermission { Id = 28, RoleId = 1, PermissionId = 11 }, // SuperAdmin CanCloseTicket
+                new RolePermission { Id = 24, RoleId = 1, PermissionId = 9 },
+                new RolePermission { Id = 26, RoleId = 1, PermissionId = 10 },
+                new RolePermission { Id = 28, RoleId = 1, PermissionId = 11 },
 
-                // Admin - Create, Edit, View, Assign, Comment, Manage Categories/Users
+                // Admin
                 new RolePermission { Id = 5, RoleId = 2, PermissionId = 1 },
                 new RolePermission { Id = 6, RoleId = 2, PermissionId = 2 },
                 new RolePermission { Id = 7, RoleId = 2, PermissionId = 4 },
@@ -157,24 +166,36 @@ namespace TicketingSystem.Data
                 new RolePermission { Id = 12, RoleId = 2, PermissionId = 6 },
                 new RolePermission { Id = 20, RoleId = 2, PermissionId = 7 },
                 new RolePermission { Id = 21, RoleId = 2, PermissionId = 8 },
-                new RolePermission { Id = 25, RoleId = 2, PermissionId = 9 }, // Admin CanReopenTicket
-                new RolePermission { Id = 27, RoleId = 2, PermissionId = 10 }, // Admin CanViewAllTickets
-                new RolePermission { Id = 29, RoleId = 2, PermissionId = 11 }, // Admin CanCloseTicket
+                new RolePermission { Id = 25, RoleId = 2, PermissionId = 9 },
+                new RolePermission { Id = 27, RoleId = 2, PermissionId = 10 },
+                new RolePermission { Id = 29, RoleId = 2, PermissionId = 11 },
 
-                // User (Requester) - Create, View, Comment
+                // User (Requester)
                 new RolePermission { Id = 8, RoleId = 3, PermissionId = 1 },
                 new RolePermission { Id = 13, RoleId = 3, PermissionId = 4 },
                 new RolePermission { Id = 14, RoleId = 3, PermissionId = 6 },
 
-                // Technician - View, Edit, Comment, Assign, Create, Close
+                // Technician
                 new RolePermission { Id = 15, RoleId = 4, PermissionId = 4 },
                 new RolePermission { Id = 16, RoleId = 4, PermissionId = 2 },
                 new RolePermission { Id = 17, RoleId = 4, PermissionId = 6 },
                 new RolePermission { Id = 22, RoleId = 4, PermissionId = 5 },
                 new RolePermission { Id = 23, RoleId = 4, PermissionId = 1 },
-                new RolePermission { Id = 30, RoleId = 4, PermissionId = 11 } // Technician CanCloseTicket
+                new RolePermission { Id = 30, RoleId = 4, PermissionId = 11 }
             };
             modelBuilder.Entity<RolePermission>().HasData(rolePermissions);
+        }
+    }
+
+    // Design-time factory — lets EF migrations connect without running the full app
+    public class AppDbContextFactory : IDesignTimeDbContextFactory<AppDbContext>
+    {
+        public AppDbContext CreateDbContext(string[] args)
+        {
+            var connStr = "Server=localhost;Port=3306;Database=ticketing_db;User=ticketing_user;Password=YourPassword123!;";
+            var optionsBuilder = new DbContextOptionsBuilder<AppDbContext>();
+            optionsBuilder.UseMySql(connStr, new MySqlServerVersion(new Version(9, 7, 1)));
+            return new AppDbContext(optionsBuilder.Options);
         }
     }
 }

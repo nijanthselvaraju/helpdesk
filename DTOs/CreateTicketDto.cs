@@ -10,5 +10,13 @@ namespace TicketingSystem.API.DTOs
         public Priority Priority { get; set; } = Priority.Low;
         public int? CreatedByUserId { get; set; }
         public int? CategoryId { get; set; }
+        public List<TicketAttachmentDto> Attachments { get; set; } = new();
+    }
+
+    public class TicketAttachmentDto
+    {
+        public string FileName { get; set; } = "";
+        public string Url { get; set; } = "";
+        public bool IsImage { get; set; }
     }
 }

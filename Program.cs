@@ -10,7 +10,9 @@ var builder = WebApplication.CreateBuilder(args);
 
 // Database
 builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseSqlite(builder.Configuration.GetConnectionString("DefaultConnection"))
+    options.UseMySql(
+        builder.Configuration.GetConnectionString("DefaultConnection"),
+        new MySqlServerVersion(new Version(9, 7, 1)))
            .ConfigureWarnings(w => w.Ignore(RelationalEventId.PendingModelChangesWarning)));
 
 // Controllers + JSON enum support
@@ -20,6 +22,9 @@ builder.Services.AddControllers()
         options.JsonSerializerOptions.Converters.Add(
             new JsonStringEnumConverter());
     });
+
+builder.Services.AddSingleton<TicketingSystem.API.Services.FcmService>();
+builder.Services.AddScoped<TicketingSystem.API.Services.NotificationHelper>();
 
 // File upload size limit
 builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(options =>
@@ -36,11 +41,15 @@ builder.Services.AddCors(options =>
 {
     options.AddPolicy("BlazorUI", policy =>
     {
-        policy.WithOrigins("http://localhost:5245", "http://localhost:5027")
+        policy.SetIsOriginAllowed(_ => true)
               .AllowAnyHeader()
-              .AllowAnyMethod();
+              .AllowAnyMethod()
+              .AllowCredentials();
     });
 });
+
+// SignalR
+builder.Services.AddSignalR();
 
 // JWT Authentication
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -75,11 +84,12 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
-app.UseCors("BlazorUI");        // ← CORS first
-app.UseStaticFiles();           // ← serves wwwroot/images/
+app.UseCors("BlazorUI");
+app.UseStaticFiles();
 app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapHub<TicketingSystem.API.Hubs.TicketHub>("/hubs/ticket");
 
 app.Run();

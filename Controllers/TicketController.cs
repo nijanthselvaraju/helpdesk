@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TicketingSystem.API.DTOs;
 using TicketingSystem.API.Models;
+using TicketingSystem.API.Services;
 using TicketingSystem.Data;
 
 [ApiController]
@@ -9,10 +10,12 @@ using TicketingSystem.Data;
 public class TicketController : ControllerBase
 {
     private readonly AppDbContext _context;
+    private readonly NotificationHelper _notify;
 
-    public TicketController(AppDbContext context)
+    public TicketController(AppDbContext context, NotificationHelper notify)
     {
         _context = context;
+        _notify = notify;
     }
 
     [HttpGet]
@@ -32,36 +35,23 @@ public class TicketController : ControllerBase
             .Include(t => t.Category)
             .AsQueryable();
 
-        // If not allowed to view all, scope to own/assigned tickets
         if (!viewAll && currentUserId.HasValue)
-        {
             query = query.Where(t =>
                 t.AssignedToUserId == currentUserId.Value ||
                 t.CreatedByUserId == currentUserId.Value);
-        }
-        // Legacy scopedToUser support
         else if (scopedToUser && currentUserId.HasValue)
-        {
             query = query.Where(t =>
                 t.AssignedToUserId == currentUserId.Value ||
                 t.CreatedByUserId == currentUserId.Value);
-        }
 
         if (status != null)
             query = query.Where(t => t.Status == status.ToString());
-
         if (priority != null)
             query = query.Where(t => t.Priority == priority.ToString());
-
         if (!string.IsNullOrEmpty(search))
-        {
-            query = query.Where(t =>
-                t.Title.Contains(search) ||
-                t.Description.Contains(search));
-        }
+            query = query.Where(t => t.Title.Contains(search) || t.Description.Contains(search));
 
         var totalItems = await query.CountAsync();
-
         var tickets = await query
             .OrderByDescending(t => t.CreatedAt)
             .Skip((page - 1) * pageSize)
@@ -95,6 +85,7 @@ public class TicketController : ControllerBase
             .Include(t => t.CreatedBy)
             .Include(t => t.AssignedTo)
             .Include(t => t.Category)
+            .Include(t => t.Attachments)
             .Where(t => t.Id == id)
             .Select(t => new
             {
@@ -112,13 +103,19 @@ public class TicketController : ControllerBase
                 CreatedByEmail = t.CreatedBy != null ? t.CreatedBy.Email : null,
                 AssignedToUserId = t.AssignedToUserId,
                 AssignedToName = t.AssignedTo != null ? $"{t.AssignedTo.FirstName} {t.AssignedTo.LastName}" : null,
-                AssignedToEmail = t.AssignedTo != null ? t.AssignedTo.Email : null
+                AssignedToEmail = t.AssignedTo != null ? t.AssignedTo.Email : null,
+                Attachments = t.Attachments.Select(a => new
+                {
+                    a.Id,
+                    a.FileName,
+                    a.Url,
+                    a.IsImage,
+                    a.UploadedAt
+                }).ToList()
             })
             .FirstOrDefaultAsync();
 
-        if (ticket == null)
-            return NotFound();
-
+        if (ticket == null) return NotFound();
         return Ok(ticket);
     }
 
@@ -144,19 +141,31 @@ public class TicketController : ControllerBase
             CreatedAt = DateTime.UtcNow
         };
 
+        if (dto.Attachments != null && dto.Attachments.Count > 0)
+        {
+            ticket.Attachments = dto.Attachments.Select(a => new TicketAttachment
+            {
+                FileName = a.FileName,
+                Url = a.Url,
+                IsImage = a.IsImage,
+                UploadedAt = DateTime.UtcNow
+            }).ToList();
+        }
+
         _context.Tickets.Add(ticket);
         await _context.SaveChangesAsync();
 
-        return CreatedAtAction(nameof(GetById), new { id = ticket.Id }, ticket);
+        // 🔔 Notify assigned agent
+        await _notify.NotifyNewTicketAsync(ticket.Id, ticket.Title, ticket.AssignedToUserId);
+
+        return CreatedAtAction(nameof(GetById), new { id = ticket.Id }, new { id = ticket.Id });
     }
 
     [HttpPut("{id}")]
     public async Task<IActionResult> Update(int id, [FromBody] UpdateTicketDto dto)
     {
         var ticket = await _context.Tickets.FindAsync(id);
-
-        if (ticket == null)
-            return NotFound();
+        if (ticket == null) return NotFound();
 
         ticket.Title = dto.Title;
         ticket.Description = dto.Description;
@@ -166,7 +175,10 @@ public class TicketController : ControllerBase
 
         await _context.SaveChangesAsync();
 
-        return Ok(ticket);
+        // 🔔 Notify about status change
+        await _notify.NotifyTicketUpdatedAsync(ticket.Id, ticket.Status);
+
+        return Ok(new { ticket.Id, ticket.Title, ticket.Description, ticket.Status, ticket.Priority, ticket.UpdatedAt });
     }
 
     [HttpPatch("{id}/assign")]
@@ -176,10 +188,7 @@ public class TicketController : ControllerBase
             .Include(t => t.AssignedTo)
             .FirstOrDefaultAsync(t => t.Id == id);
 
-        if (ticket == null)
-            return NotFound();
-
-        // Block reassignment if ticket is closed
+        if (ticket == null) return NotFound();
         if (ticket.Status == "Closed")
             return BadRequest(new { message = "Cannot reassign a closed ticket. Reopen it first." });
 
@@ -192,7 +201,10 @@ public class TicketController : ControllerBase
 
         await _context.SaveChangesAsync();
 
-        return Ok(ticket);
+        // 🔔 Notify new assignee
+        await _notify.NotifyTicketUpdatedAsync(ticket.Id, "Assigned to you");
+
+        return Ok(new { ticket.Id, ticket.Status, ticket.AssignedToUserId, ticket.UpdatedAt });
     }
 
     [HttpPatch("{id}/reopen")]
@@ -202,9 +214,7 @@ public class TicketController : ControllerBase
             .Include(t => t.CreatedBy)
             .FirstOrDefaultAsync(t => t.Id == id);
 
-        if (ticket == null)
-            return NotFound();
-
+        if (ticket == null) return NotFound();
         if (ticket.Status != "Closed")
             return BadRequest(new { message = "Ticket is not closed" });
 
@@ -212,7 +222,6 @@ public class TicketController : ControllerBase
         {
             var closedAt = ticket.UpdatedAt ?? ticket.CreatedAt;
             var hoursSinceClosed = (DateTime.UtcNow - closedAt).TotalHours;
-
             if (hoursSinceClosed > 48)
                 return BadRequest(new { message = "Reopen window has expired. Only an Admin can reopen this ticket." });
         }
@@ -221,6 +230,9 @@ public class TicketController : ControllerBase
         ticket.UpdatedAt = DateTime.UtcNow;
         await _context.SaveChangesAsync();
 
+        // 🔔 Notify ticket reopened
+        await _notify.NotifyTicketUpdatedAsync(ticket.Id, "Reopened");
+
         return Ok(new { message = "Ticket reopened successfully", ticket.Status });
     }
 
@@ -228,9 +240,7 @@ public class TicketController : ControllerBase
     public async Task<IActionResult> DeleteTicket(int id)
     {
         var ticket = await _context.Tickets.FindAsync(id);
-
-        if (ticket == null)
-            return NotFound("Ticket not found");
+        if (ticket == null) return NotFound("Ticket not found");
 
         _context.Tickets.Remove(ticket);
         await _context.SaveChangesAsync();
@@ -239,12 +249,5 @@ public class TicketController : ControllerBase
     }
 }
 
-public class AssignTicketDto
-{
-    public int TechnicianUserId { get; set; }
-}
-
-public class ReopenTicketDto
-{
-    public bool IsRequester { get; set; }
-}
+public class AssignTicketDto { public int TechnicianUserId { get; set; } }
+public class ReopenTicketDto { public bool IsRequester { get; set; } }

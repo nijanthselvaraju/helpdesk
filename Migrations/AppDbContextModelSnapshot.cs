@@ -2,6 +2,7 @@
 using System;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using TicketingSystem.Data;
 
@@ -15,26 +16,32 @@ namespace TicketingSystem.API.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.9");
+            modelBuilder
+                .HasAnnotation("ProductVersion", "9.0.0")
+                .HasAnnotation("Relational:MaxIdentifierLength", 64);
+
+            MySqlModelBuilderExtensions.AutoIncrementColumns(modelBuilder);
 
             modelBuilder.Entity("TicketingSystem.API.Models.Category", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER");
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
 
                     b.Property<int>("AssignedUserId")
-                        .HasColumnType("INTEGER");
+                        .HasColumnType("int");
 
                     b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("TEXT");
+                        .HasColumnType("datetime(6)");
 
                     b.Property<string>("Description")
-                        .HasColumnType("TEXT");
+                        .HasColumnType("longtext");
 
                     b.Property<string>("Name")
                         .IsRequired()
-                        .HasColumnType("TEXT");
+                        .HasColumnType("longtext");
 
                     b.HasKey("Id");
 
@@ -47,18 +54,20 @@ namespace TicketingSystem.API.Migrations
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER");
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
 
                     b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("TEXT");
+                        .HasColumnType("datetime(6)");
 
                     b.Property<string>("Description")
                         .IsRequired()
-                        .HasColumnType("TEXT");
+                        .HasColumnType("longtext");
 
                     b.Property<string>("Name")
                         .IsRequired()
-                        .HasColumnType("TEXT");
+                        .HasColumnType("longtext");
 
                     b.HasKey("Id");
 
@@ -68,77 +77,77 @@ namespace TicketingSystem.API.Migrations
                         new
                         {
                             Id = 1,
-                            CreatedAt = new DateTime(2026, 7, 4, 4, 21, 59, 805, DateTimeKind.Utc).AddTicks(8182),
+                            CreatedAt = new DateTime(2026, 7, 13, 8, 57, 57, 676, DateTimeKind.Utc).AddTicks(400),
                             Description = "User can create new tickets",
                             Name = "CanCreateTicket"
                         },
                         new
                         {
                             Id = 2,
-                            CreatedAt = new DateTime(2026, 7, 4, 4, 21, 59, 805, DateTimeKind.Utc).AddTicks(8839),
+                            CreatedAt = new DateTime(2026, 7, 13, 8, 57, 57, 676, DateTimeKind.Utc).AddTicks(1053),
                             Description = "User can edit tickets",
                             Name = "CanEditTicket"
                         },
                         new
                         {
                             Id = 3,
-                            CreatedAt = new DateTime(2026, 7, 4, 4, 21, 59, 805, DateTimeKind.Utc).AddTicks(8841),
+                            CreatedAt = new DateTime(2026, 7, 13, 8, 57, 57, 676, DateTimeKind.Utc).AddTicks(1056),
                             Description = "User can delete tickets",
                             Name = "CanDeleteTicket"
                         },
                         new
                         {
                             Id = 4,
-                            CreatedAt = new DateTime(2026, 7, 4, 4, 21, 59, 805, DateTimeKind.Utc).AddTicks(8842),
+                            CreatedAt = new DateTime(2026, 7, 13, 8, 57, 57, 676, DateTimeKind.Utc).AddTicks(1057),
                             Description = "User can view their own and assigned tickets",
                             Name = "CanViewTicket"
                         },
                         new
                         {
                             Id = 5,
-                            CreatedAt = new DateTime(2026, 7, 4, 4, 21, 59, 805, DateTimeKind.Utc).AddTicks(8849),
+                            CreatedAt = new DateTime(2026, 7, 13, 8, 57, 57, 676, DateTimeKind.Utc).AddTicks(1058),
                             Description = "User can assign tickets to technicians",
                             Name = "CanAssignTicket"
                         },
                         new
                         {
                             Id = 6,
-                            CreatedAt = new DateTime(2026, 7, 4, 4, 21, 59, 805, DateTimeKind.Utc).AddTicks(8853),
+                            CreatedAt = new DateTime(2026, 7, 13, 8, 57, 57, 676, DateTimeKind.Utc).AddTicks(1061),
                             Description = "User can comment on tickets",
                             Name = "CanCommentTicket"
                         },
                         new
                         {
                             Id = 7,
-                            CreatedAt = new DateTime(2026, 7, 4, 4, 21, 59, 805, DateTimeKind.Utc).AddTicks(8854),
+                            CreatedAt = new DateTime(2026, 7, 13, 8, 57, 57, 676, DateTimeKind.Utc).AddTicks(1068),
                             Description = "User can create/edit categories",
                             Name = "CanManageCategories"
                         },
                         new
                         {
                             Id = 8,
-                            CreatedAt = new DateTime(2026, 7, 4, 4, 21, 59, 805, DateTimeKind.Utc).AddTicks(8857),
+                            CreatedAt = new DateTime(2026, 7, 13, 8, 57, 57, 676, DateTimeKind.Utc).AddTicks(1069),
                             Description = "User can view/manage all users",
                             Name = "CanManageUsers"
                         },
                         new
                         {
                             Id = 9,
-                            CreatedAt = new DateTime(2026, 7, 4, 4, 21, 59, 805, DateTimeKind.Utc).AddTicks(8857),
+                            CreatedAt = new DateTime(2026, 7, 13, 8, 57, 57, 676, DateTimeKind.Utc).AddTicks(1070),
                             Description = "User can reopen closed tickets at any time",
                             Name = "CanReopenTicket"
                         },
                         new
                         {
                             Id = 10,
-                            CreatedAt = new DateTime(2026, 7, 4, 4, 21, 59, 805, DateTimeKind.Utc).AddTicks(8860),
+                            CreatedAt = new DateTime(2026, 7, 13, 8, 57, 57, 676, DateTimeKind.Utc).AddTicks(1071),
                             Description = "User can view all tickets regardless of ownership",
                             Name = "CanViewAllTickets"
                         },
                         new
                         {
                             Id = 11,
-                            CreatedAt = new DateTime(2026, 7, 4, 4, 21, 59, 805, DateTimeKind.Utc).AddTicks(8860),
+                            CreatedAt = new DateTime(2026, 7, 13, 8, 57, 57, 676, DateTimeKind.Utc).AddTicks(1072),
                             Description = "User can close tickets",
                             Name = "CanCloseTicket"
                         });
@@ -148,18 +157,20 @@ namespace TicketingSystem.API.Migrations
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER");
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
 
                     b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("TEXT");
+                        .HasColumnType("datetime(6)");
 
                     b.Property<string>("Description")
                         .IsRequired()
-                        .HasColumnType("TEXT");
+                        .HasColumnType("longtext");
 
                     b.Property<string>("Name")
                         .IsRequired()
-                        .HasColumnType("TEXT");
+                        .HasColumnType("longtext");
 
                     b.HasKey("Id");
 
@@ -169,28 +180,28 @@ namespace TicketingSystem.API.Migrations
                         new
                         {
                             Id = 1,
-                            CreatedAt = new DateTime(2026, 7, 4, 4, 21, 59, 806, DateTimeKind.Utc).AddTicks(3072),
+                            CreatedAt = new DateTime(2026, 7, 13, 8, 57, 57, 676, DateTimeKind.Utc).AddTicks(5178),
                             Description = "Super Administrator with full access",
                             Name = "SuperAdmin"
                         },
                         new
                         {
                             Id = 2,
-                            CreatedAt = new DateTime(2026, 7, 4, 4, 21, 59, 806, DateTimeKind.Utc).AddTicks(3607),
+                            CreatedAt = new DateTime(2026, 7, 13, 8, 57, 57, 676, DateTimeKind.Utc).AddTicks(5651),
                             Description = "Administrator",
                             Name = "Admin"
                         },
                         new
                         {
                             Id = 3,
-                            CreatedAt = new DateTime(2026, 7, 4, 4, 21, 59, 806, DateTimeKind.Utc).AddTicks(3610),
+                            CreatedAt = new DateTime(2026, 7, 13, 8, 57, 57, 676, DateTimeKind.Utc).AddTicks(5653),
                             Description = "Regular User (Requester)",
                             Name = "User"
                         },
                         new
                         {
                             Id = 4,
-                            CreatedAt = new DateTime(2026, 7, 4, 4, 21, 59, 806, DateTimeKind.Utc).AddTicks(3611),
+                            CreatedAt = new DateTime(2026, 7, 13, 8, 57, 57, 676, DateTimeKind.Utc).AddTicks(5654),
                             Description = "Support Technician",
                             Name = "Technician"
                         });
@@ -200,13 +211,15 @@ namespace TicketingSystem.API.Migrations
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER");
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
 
                     b.Property<int>("PermissionId")
-                        .HasColumnType("INTEGER");
+                        .HasColumnType("int");
 
                     b.Property<int>("RoleId")
-                        .HasColumnType("INTEGER");
+                        .HasColumnType("int");
 
                     b.HasKey("Id");
 
@@ -403,38 +416,40 @@ namespace TicketingSystem.API.Migrations
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER");
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
 
                     b.Property<int?>("AssignedToUserId")
-                        .HasColumnType("INTEGER");
+                        .HasColumnType("int");
 
                     b.Property<int?>("CategoryId")
-                        .HasColumnType("INTEGER");
+                        .HasColumnType("int");
 
                     b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("TEXT");
+                        .HasColumnType("datetime(6)");
 
                     b.Property<int?>("CreatedByUserId")
-                        .HasColumnType("INTEGER");
+                        .HasColumnType("int");
 
                     b.Property<string>("Description")
                         .IsRequired()
-                        .HasColumnType("TEXT");
+                        .HasColumnType("longtext");
 
                     b.Property<string>("Priority")
                         .IsRequired()
-                        .HasColumnType("TEXT");
+                        .HasColumnType("longtext");
 
                     b.Property<string>("Status")
                         .IsRequired()
-                        .HasColumnType("TEXT");
+                        .HasColumnType("longtext");
 
                     b.Property<string>("Title")
                         .IsRequired()
-                        .HasColumnType("TEXT");
+                        .HasColumnType("longtext");
 
                     b.Property<DateTime?>("UpdatedAt")
-                        .HasColumnType("TEXT");
+                        .HasColumnType("datetime(6)");
 
                     b.HasKey("Id");
 
@@ -447,24 +462,61 @@ namespace TicketingSystem.API.Migrations
                     b.ToTable("Tickets");
                 });
 
+            modelBuilder.Entity("TicketingSystem.API.Models.TicketAttachment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<bool>("IsImage")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<int>("TicketId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("UploadedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Url")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TicketId");
+
+                    b.ToTable("TicketAttachments");
+                });
+
             modelBuilder.Entity("TicketingSystem.API.Models.TicketComment", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER");
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("AttachmentsJson")
+                        .HasColumnType("longtext");
 
                     b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("TEXT");
+                        .HasColumnType("datetime(6)");
 
                     b.Property<string>("Message")
                         .IsRequired()
-                        .HasColumnType("TEXT");
+                        .HasColumnType("longtext");
 
                     b.Property<int>("TicketId")
-                        .HasColumnType("INTEGER");
+                        .HasColumnType("int");
 
                     b.Property<int>("UserId")
-                        .HasColumnType("INTEGER");
+                        .HasColumnType("int");
 
                     b.HasKey("Id");
 
@@ -479,35 +531,40 @@ namespace TicketingSystem.API.Migrations
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER");
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
 
                     b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("TEXT");
+                        .HasColumnType("datetime(6)");
 
                     b.Property<string>("Email")
                         .IsRequired()
-                        .HasColumnType("TEXT");
+                        .HasColumnType("varchar(255)");
+
+                    b.Property<string>("FcmToken")
+                        .HasColumnType("longtext");
 
                     b.Property<string>("FirstName")
                         .IsRequired()
-                        .HasColumnType("TEXT");
+                        .HasColumnType("longtext");
 
                     b.Property<bool>("IsActive")
-                        .HasColumnType("INTEGER");
+                        .HasColumnType("tinyint(1)");
 
                     b.Property<DateTime?>("LastLogin")
-                        .HasColumnType("TEXT");
+                        .HasColumnType("datetime(6)");
 
                     b.Property<string>("LastName")
                         .IsRequired()
-                        .HasColumnType("TEXT");
+                        .HasColumnType("longtext");
 
                     b.Property<string>("PasswordHash")
                         .IsRequired()
-                        .HasColumnType("TEXT");
+                        .HasColumnType("longtext");
 
                     b.Property<string>("PhoneNumber")
-                        .HasColumnType("TEXT");
+                        .HasColumnType("longtext");
 
                     b.HasKey("Id");
 
@@ -521,13 +578,15 @@ namespace TicketingSystem.API.Migrations
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER");
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
 
                     b.Property<int>("RoleId")
-                        .HasColumnType("INTEGER");
+                        .HasColumnType("int");
 
                     b.Property<int>("UserId")
-                        .HasColumnType("INTEGER");
+                        .HasColumnType("int");
 
                     b.HasKey("Id");
 
@@ -592,6 +651,17 @@ namespace TicketingSystem.API.Migrations
                     b.Navigation("CreatedBy");
                 });
 
+            modelBuilder.Entity("TicketingSystem.API.Models.TicketAttachment", b =>
+                {
+                    b.HasOne("TicketingSystem.API.Models.Ticket", "Ticket")
+                        .WithMany("Attachments")
+                        .HasForeignKey("TicketId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Ticket");
+                });
+
             modelBuilder.Entity("TicketingSystem.API.Models.TicketComment", b =>
                 {
                     b.HasOne("TicketingSystem.API.Models.Ticket", "Ticket")
@@ -644,6 +714,8 @@ namespace TicketingSystem.API.Migrations
 
             modelBuilder.Entity("TicketingSystem.API.Models.Ticket", b =>
                 {
+                    b.Navigation("Attachments");
+
                     b.Navigation("Comments");
                 });
 
