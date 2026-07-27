@@ -11,6 +11,7 @@ public class FcmService
         if (FirebaseApp.DefaultInstance == null)
         {
             // Find firebase-adminsdk.json relative to the executing assembly
+            // Find firebase-adminsdk.json relative to the executing assembly
             var basePath = AppDomain.CurrentDomain.BaseDirectory;
             var jsonPath = Path.Combine(basePath, "firebase-adminsdk.json");
 
@@ -21,6 +22,16 @@ public class FcmService
                     Directory.GetCurrentDirectory(),
                     "firebase-adminsdk.json");
             }
+
+            // Fallback to SecureKeys folder
+            if (!File.Exists(jsonPath))
+            {
+                jsonPath = Environment.GetEnvironmentVariable("FIREBASE_KEY_PATH")
+                           ?? @"D:\SecureKeys\firebase-adminsdk.json";
+            }
+
+            if (!File.Exists(jsonPath))
+                throw new FileNotFoundException($"firebase-adminsdk.json not found at: {jsonPath}");
 
             Console.WriteLine($"Firebase JSON path: {jsonPath}");
             Console.WriteLine($"File exists: {File.Exists(jsonPath)}");
