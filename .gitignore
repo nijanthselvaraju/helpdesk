@@ -3,3 +3,7 @@ obj/
 *.user
 .vs/
 wwwroot/attachments/
+
+firebase-adminsdk.json
+*.json.Backup*
+*.tmp
