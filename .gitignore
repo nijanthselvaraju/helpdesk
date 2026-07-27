@@ -7,3 +7,6 @@ wwwroot/attachments/
 firebase-adminsdk.json
 *.json.Backup*
 *.tmp
+
+appsettings.json
+appsettings.Development.json
