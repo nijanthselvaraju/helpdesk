@@ -21,6 +21,8 @@ namespace TicketingSystem.Data
         public DbSet<Permission> Permissions { get; set; }
         public DbSet<UserRole> UserRoles { get; set; }
         public DbSet<RolePermission> RolePermissions { get; set; }
+        public DbSet<Entity> Entities { get; set; }
+        public DbSet<EntityType> EntityTypes { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -114,6 +116,16 @@ namespace TicketingSystem.Data
                 .WithMany(p => p.RolePermissions)
                 .HasForeignKey(rp => rp.PermissionId)
                 .OnDelete(DeleteBehavior.Cascade);
+
+            // Entity - unique name
+            modelBuilder.Entity<Entity>()
+                .HasIndex(e => e.Name)
+                .IsUnique();
+
+            // EntityType - unique name
+            modelBuilder.Entity<EntityType>()
+                .HasIndex(t => t.Name)
+                .IsUnique();
 
             // Seed permissions
             var permissions = new List<Permission>

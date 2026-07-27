@@ -27,7 +27,9 @@ public class TicketController : ControllerBase
         [FromQuery] int pageSize = 10,
         [FromQuery] int? currentUserId = null,
         [FromQuery] bool scopedToUser = false,
-        [FromQuery] bool viewAll = false)
+        [FromQuery] bool viewAll = false,
+        [FromQuery] string? dateFrom = null,
+        [FromQuery] string? dateTo = null)
     {
         var query = _context.Tickets
             .Include(t => t.CreatedBy)
@@ -49,7 +51,23 @@ public class TicketController : ControllerBase
         if (priority != null)
             query = query.Where(t => t.Priority == priority.ToString());
         if (!string.IsNullOrEmpty(search))
-            query = query.Where(t => t.Title.Contains(search) || t.Description.Contains(search));
+            query = query.Where(t =>
+                t.Title.Contains(search) ||
+                t.Description.Contains(search) ||
+                t.Id.ToString().Contains(search));
+
+        // Parse date strings as plain dates, compare against date portion of CreatedAt in UTC
+        // Widen by ±1 day to account for IST offset (UTC+5:30) so no edge-of-day tickets are missed
+        if (!string.IsNullOrEmpty(dateFrom) && DateOnly.TryParse(dateFrom, out var fromDate))
+        {
+            var fromUtc = fromDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc).AddHours(-6);
+            query = query.Where(t => t.CreatedAt >= fromUtc);
+        }
+        if (!string.IsNullOrEmpty(dateTo) && DateOnly.TryParse(dateTo, out var toDate))
+        {
+            var toUtc = toDate.ToDateTime(TimeOnly.MaxValue, DateTimeKind.Utc).AddHours(6);
+            query = query.Where(t => t.CreatedAt <= toUtc);
+        }
 
         var totalItems = await query.CountAsync();
         var tickets = await query
