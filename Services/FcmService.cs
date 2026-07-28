@@ -49,24 +49,26 @@ public class FcmService
         {
             var message = new Message
             {
-                Token = fcmToken,
+                Token = fcmToken,  // Keep this for now, Fid is for app instances
                 Notification = new Notification
                 {
                     Title = title,
-                    Body  = body
+                    Body = body
                 },
                 Data = new Dictionary<string, string>
-                {
-                    { "ticketId", ticketId.ToString() },
-                    { "type", "ticket_update" }
-                },
+    {
+        { "ticketId", ticketId.ToString() },
+        { "type", "ticket_update" }
+    },
                 Android = new AndroidConfig
                 {
                     Priority = Priority.High,
+                    DirectBootOk = true,
                     Notification = new AndroidNotification
                     {
-                        Sound    = "default",
-                        Priority = NotificationPriority.HIGH
+                        Sound = "default",
+                        Priority = NotificationPriority.HIGH,
+                        ChannelId = "ticket_notifications"  // Add this!
                     }
                 }
             };

@@ -208,6 +208,19 @@ namespace TicketingSystem.API.Controllers
             return Ok(new { message = dto.IsActive ? "User activated" : "User deactivated" });
         }
 
+        // PATCH: api/users/5/fcm-token
+        [HttpPatch("{id}/fcm-token")]
+        public async Task<IActionResult> UpdateFcmToken(int id, [FromBody] UpdateFcmTokenDto dto)
+        {
+            var user = await _context.Users.FindAsync(id);
+            if (user == null) return NotFound();
+
+            user.FcmToken = dto.FcmToken;
+            await _context.SaveChangesAsync();
+
+            return Ok(new { message = "FCM token updated" });
+        }
+
         // DELETE: api/users/5
         [HttpDelete("{id}")]
         public async Task<IActionResult> DeleteUser(int id)
@@ -249,4 +262,6 @@ namespace TicketingSystem.API.Controllers
         public int? EntityId { get; set; }
         public string? NewPassword { get; set; }
     }
+
+    public class UpdateFcmTokenDto { public string? FcmToken { get; set; } }
 }

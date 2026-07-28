@@ -4,6 +4,7 @@ using TicketingSystem.API.DTOs;
 using TicketingSystem.API.Models;
 using TicketingSystem.API.Services;
 using TicketingSystem.Data;
+using ClosedXML.Excel;
 
 [ApiController]
 [Route("api/[controller]")]
@@ -252,6 +253,141 @@ public class TicketController : ControllerBase
         await _notify.NotifyTicketUpdatedAsync(ticket.Id, "Reopened");
 
         return Ok(new { message = "Ticket reopened successfully", ticket.Status });
+    }
+
+    [HttpGet("export")]
+    public async Task<IActionResult> Export(
+        [FromQuery] TicketStatus? status,
+        [FromQuery] Priority? priority,
+        [FromQuery] string? search,
+        [FromQuery] int? currentUserId = null,
+        [FromQuery] bool viewAll = false,
+        [FromQuery] string? dateFrom = null,
+        [FromQuery] string? dateTo = null)
+    {
+        var query = _context.Tickets
+            .Include(t => t.CreatedBy).ThenInclude(u => u!.Entity)
+            .Include(t => t.AssignedTo)
+            .Include(t => t.Category)
+            .AsQueryable();
+
+        if (!viewAll && currentUserId.HasValue)
+            query = query.Where(t =>
+                t.AssignedToUserId == currentUserId.Value ||
+                t.CreatedByUserId == currentUserId.Value);
+
+        if (status != null)
+            query = query.Where(t => t.Status == status.ToString());
+        if (priority != null)
+            query = query.Where(t => t.Priority == priority.ToString());
+        if (!string.IsNullOrEmpty(search))
+            query = query.Where(t =>
+                t.Title.Contains(search) ||
+                t.Description.Contains(search) ||
+                t.Id.ToString().Contains(search));
+        if (!string.IsNullOrEmpty(dateFrom) && DateOnly.TryParse(dateFrom, out var fromDate))
+        {
+            var fromUtc = fromDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc).AddHours(-6);
+            query = query.Where(t => t.CreatedAt >= fromUtc);
+        }
+        if (!string.IsNullOrEmpty(dateTo) && DateOnly.TryParse(dateTo, out var toDate))
+        {
+            var toUtc = toDate.ToDateTime(TimeOnly.MaxValue, DateTimeKind.Utc).AddHours(6);
+            query = query.Where(t => t.CreatedAt <= toUtc);
+        }
+
+        var tickets = await query
+            .OrderByDescending(t => t.CreatedAt)
+            .Select(t => new
+            {
+                t.Id,
+                t.Title,
+                t.Status,
+                t.Priority,
+                CategoryName = t.Category != null ? t.Category.Name : "",
+                RequesterName = t.CreatedBy != null ? $"{t.CreatedBy.FirstName} {t.CreatedBy.LastName}".Trim() : "",
+                RequesterEntity = t.CreatedBy != null && t.CreatedBy.Entity != null ? t.CreatedBy.Entity.Name : "",
+                TechnicianName = t.AssignedTo != null ? $"{t.AssignedTo.FirstName} {t.AssignedTo.LastName}".Trim() : "",
+                t.CreatedAt,
+                ClosedAt = t.Status == "Closed" ? t.UpdatedAt : null,
+            })
+            .ToListAsync();
+
+        using var wb = new XLWorkbook();
+        var ws = wb.Worksheets.Add("Tickets");
+
+        // Header row
+        var headers = new[] { "#", "ID", "Title", "Status", "Priority", "Category", "Requester", "Requester Entity", "Technician", "Created", "Closed", "Days Open" };
+        for (int i = 0; i < headers.Length; i++)
+        {
+            var cell = ws.Cell(1, i + 1);
+            cell.Value = headers[i];
+            cell.Style.Font.Bold = true;
+            cell.Style.Fill.BackgroundColor = XLColor.FromHtml("#1e1b4b");
+            cell.Style.Font.FontColor = XLColor.White;
+            cell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+        }
+
+        // Data rows
+        for (int i = 0; i < tickets.Count; i++)
+        {
+            var t = tickets[i];
+            var row = i + 2;
+            var ist = TimeZoneInfo.FindSystemTimeZoneById("Asia/Kolkata");
+            var createdIst = TimeZoneInfo.ConvertTimeFromUtc(t.CreatedAt, ist);
+            var closedIst = t.ClosedAt.HasValue ? TimeZoneInfo.ConvertTimeFromUtc(t.ClosedAt.Value, ist) : (DateTime?)null;
+            var daysOpen = t.ClosedAt.HasValue
+                ? Math.Max(1, (int)Math.Ceiling((t.ClosedAt.Value - t.CreatedAt).TotalDays))
+                : (int?)null;
+
+            ws.Cell(row, 1).Value = i + 1;
+            ws.Cell(row, 2).Value = $"#{t.Id}";
+            ws.Cell(row, 3).Value = t.Title;
+            ws.Cell(row, 4).Value = t.Status;
+            ws.Cell(row, 5).Value = t.Priority;
+            ws.Cell(row, 6).Value = t.CategoryName;
+            ws.Cell(row, 7).Value = t.RequesterName;
+            ws.Cell(row, 8).Value = t.RequesterEntity;
+            ws.Cell(row, 9).Value = t.TechnicianName;
+            ws.Cell(row, 10).Value = createdIst.ToString("dd MMM yyyy");
+            ws.Cell(row, 11).Value = closedIst.HasValue ? closedIst.Value.ToString("dd MMM yyyy") : "—";
+            ws.Cell(row, 12).Value = daysOpen.HasValue ? $"{daysOpen}d" : "—";
+
+            // Alternate row shading
+            if (i % 2 == 1)
+            {
+                for (int c = 1; c <= 12; c++)
+                    ws.Cell(row, c).Style.Fill.BackgroundColor = XLColor.FromHtml("#f8f7ff");
+            }
+
+            // Status colour
+            ws.Cell(row, 4).Style.Font.FontColor = t.Status == "Open"
+                ? XLColor.FromHtml("#dc2626")
+                : t.Status == "Closed" ? XLColor.FromHtml("#16a34a")
+                : XLColor.FromHtml("#d97706");
+
+            // Days colour
+            if (daysOpen.HasValue)
+                ws.Cell(row, 12).Style.Font.FontColor = XLColor.FromHtml("#059669");
+        }
+
+        // Auto-fit columns
+        ws.Columns().AdjustToContents();
+        ws.Column(3).Width = Math.Min(ws.Column(3).Width, 45); // cap Title width
+
+        // Border on whole table
+        var tableRange = ws.Range(1, 1, tickets.Count + 1, 12);
+        tableRange.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+        tableRange.Style.Border.InsideBorder = XLBorderStyleValues.Hair;
+
+        using var stream = new MemoryStream();
+        wb.SaveAs(stream);
+        stream.Position = 0;
+
+        var fileName = $"Tickets_{DateTime.Now:yyyyMMdd_HHmm}.xlsx";
+        return File(stream.ToArray(),
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            fileName);
     }
 
     [HttpDelete("{id}")]
