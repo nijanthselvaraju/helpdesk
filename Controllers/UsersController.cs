@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TicketingSystem.Data;
+using ClosedXML.Excel;
 
 namespace TicketingSystem.API.Controllers
 {
@@ -219,6 +220,83 @@ namespace TicketingSystem.API.Controllers
             await _context.SaveChangesAsync();
 
             return Ok(new { message = "FCM token updated" });
+        }
+
+        // POST: api/users/parse-xlsx
+        [HttpPost("parse-xlsx")]
+        public async Task<IActionResult> ParseXlsx(IFormFile file)
+        {
+            if (file == null || file.Length == 0)
+                return BadRequest(new { message = "No file provided" });
+
+            try
+            {
+                using var stream = file.OpenReadStream();
+                using var wb = new XLWorkbook(stream);
+                var ws = wb.Worksheets.First();
+
+                // Read header row — normalize: lowercase, remove spaces
+                var headerRow = ws.Row(1);
+                var headers = new Dictionary<string, int>();
+                for (int c = 1; c <= headerRow.LastCellUsed()?.Address.ColumnNumber; c++)
+                {
+                    var key = headerRow.Cell(c).GetString().Trim().ToLower().Replace(" ", "");
+                    if (!string.IsNullOrEmpty(key)) headers[key] = c;
+                }
+
+                int Col(params string[] names)
+                {
+                    foreach (var n in names)
+                    {
+                        var key = n.ToLower().Replace(" ", "");
+                        if (headers.TryGetValue(key, out var col)) return col;
+                    }
+                    return -1;
+                }
+
+                int cEmpCode = Col("employeecode", "employecode", "empcode");
+                int cName = Col("employeename", "employname", "name");
+                int cFirst = Col("firstname");
+                int cLast = Col("lastname");
+                int cEmail = Col("email");
+                int cPhone = Col("phone", "phonenumber");
+                int cUsername = Col("username");
+                int cEntity = Col("entityname", "entity");
+                int cRole = Col("role");
+                int cPass = Col("password");
+
+                var rows = new List<object>();
+                int lastRow = ws.LastRowUsed()?.RowNumber() ?? 1;
+
+                for (int r = 2; r <= lastRow; r++)
+                {
+                    var row = ws.Row(r);
+                    string Get(int col) => col > 0 ? row.Cell(col).GetString().Trim() : "";
+
+                    if (string.IsNullOrWhiteSpace(Get(cEmail)) && string.IsNullOrWhiteSpace(Get(cName)) && string.IsNullOrWhiteSpace(Get(cFirst)))
+                        continue; // skip empty rows
+
+                    rows.Add(new
+                    {
+                        EmployeeCode = Get(cEmpCode),
+                        EmployeeName = Get(cName),
+                        FirstName = Get(cFirst),
+                        LastName = Get(cLast),
+                        Email = Get(cEmail),
+                        Phone = Get(cPhone),
+                        Username = Get(cUsername),
+                        EntityName = Get(cEntity),
+                        Role = Get(cRole),
+                        Password = Get(cPass)
+                    });
+                }
+
+                return Ok(rows);
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new { message = "Failed to parse XLSX: " + ex.Message });
+            }
         }
 
         // DELETE: api/users/5
