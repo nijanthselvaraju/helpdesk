@@ -30,7 +30,8 @@ public class TicketController : ControllerBase
         [FromQuery] bool scopedToUser = false,
         [FromQuery] bool viewAll = false,
         [FromQuery] string? dateFrom = null,
-        [FromQuery] string? dateTo = null)
+        [FromQuery] string? dateTo = null,
+        [FromQuery] string? approvalStatus = null)
     {
         var query = _context.Tickets
             .Include(t => t.CreatedBy)
@@ -41,24 +42,26 @@ public class TicketController : ControllerBase
         if (!viewAll && currentUserId.HasValue)
             query = query.Where(t =>
                 t.AssignedToUserId == currentUserId.Value ||
-                t.CreatedByUserId == currentUserId.Value);
+                t.CreatedByUserId == currentUserId.Value ||
+                t.ApproverUserId == currentUserId.Value);
         else if (scopedToUser && currentUserId.HasValue)
             query = query.Where(t =>
                 t.AssignedToUserId == currentUserId.Value ||
-                t.CreatedByUserId == currentUserId.Value);
+                t.CreatedByUserId == currentUserId.Value ||
+                t.ApproverUserId == currentUserId.Value);
 
-        if (status != null)
-            query = query.Where(t => t.Status == status.ToString());
-        if (priority != null)
-            query = query.Where(t => t.Priority == priority.ToString());
+        if (status.HasValue)
+            query = query.Where(t => t.Status == status.Value.ToString());
+        if (priority.HasValue)
+            query = query.Where(t => t.Priority == priority.Value.ToString());
+        if (!string.IsNullOrEmpty(approvalStatus))
+            query = query.Where(t => t.ApprovalStatus == approvalStatus);
         if (!string.IsNullOrEmpty(search))
             query = query.Where(t =>
                 t.Title.Contains(search) ||
                 t.Description.Contains(search) ||
                 t.Id.ToString().Contains(search));
 
-        // Parse date strings as plain dates, compare against date portion of CreatedAt in UTC
-        // Widen by ±1 day to account for IST offset (UTC+5:30) so no edge-of-day tickets are missed
         if (!string.IsNullOrEmpty(dateFrom) && DateOnly.TryParse(dateFrom, out var fromDate))
         {
             var fromUtc = fromDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc).AddHours(-6);
@@ -82,6 +85,8 @@ public class TicketController : ControllerBase
                 t.Description,
                 t.Status,
                 t.Priority,
+                t.ApprovalStatus,
+                t.ApprovalType,
                 t.CreatedAt,
                 t.UpdatedAt,
                 CategoryId = t.CategoryId,
@@ -90,11 +95,42 @@ public class TicketController : ControllerBase
                 CreatedByName = t.CreatedBy != null ? $"{t.CreatedBy.FirstName} {t.CreatedBy.LastName}" : null,
                 AssignedToUserId = t.AssignedToUserId,
                 AssignedToName = t.AssignedTo != null ? $"{t.AssignedTo.FirstName} {t.AssignedTo.LastName}" : null,
+                t.ApproverUserId,
                 CommentCount = t.Comments.Count
             })
             .ToListAsync();
 
         return Ok(new { totalItems, page, pageSize, data = tickets });
+    }
+
+    // GET: api/ticket/pending-approvals?approverId=X
+    // Returns all tickets awaiting approval by a specific user
+    [HttpGet("pending-approvals")]
+    public async Task<IActionResult> GetPendingApprovals([FromQuery] int approverId)
+    {
+        var tickets = await _context.Tickets
+            .Include(t => t.CreatedBy)
+            .Include(t => t.AssignedTo)
+            .Include(t => t.Category)
+            .Where(t => t.ApproverUserId == approverId && t.Status == "PendingApproval")
+            .OrderByDescending(t => t.UpdatedAt ?? t.CreatedAt)
+            .Select(t => new
+            {
+                t.Id,
+                t.Title,
+                t.Status,
+                t.Priority,
+                t.ApprovalStatus,
+                t.ApprovalType,
+                t.CreatedAt,
+                t.UpdatedAt,
+                CategoryName = t.Category != null ? t.Category.Name : null,
+                CreatedByName = t.CreatedBy != null ? $"{t.CreatedBy.FirstName} {t.CreatedBy.LastName}" : null,
+                AssignedToName = t.AssignedTo != null ? $"{t.AssignedTo.FirstName} {t.AssignedTo.LastName}" : null,
+            })
+            .ToListAsync();
+
+        return Ok(tickets);
     }
 
     [HttpGet("{id}")]
@@ -105,6 +141,7 @@ public class TicketController : ControllerBase
             .Include(t => t.AssignedTo)
             .Include(t => t.Category)
             .Include(t => t.Attachments)
+            .Include(t => t.Approver)
             .Where(t => t.Id == id)
             .Select(t => new
             {
@@ -113,6 +150,8 @@ public class TicketController : ControllerBase
                 t.Description,
                 t.Status,
                 t.Priority,
+                t.ApprovalStatus,
+                t.ApprovalType,
                 t.CreatedAt,
                 t.UpdatedAt,
                 CategoryId = t.CategoryId,
@@ -123,6 +162,8 @@ public class TicketController : ControllerBase
                 AssignedToUserId = t.AssignedToUserId,
                 AssignedToName = t.AssignedTo != null ? $"{t.AssignedTo.FirstName} {t.AssignedTo.LastName}" : null,
                 AssignedToEmail = t.AssignedTo != null ? t.AssignedTo.Email : null,
+                t.ApproverUserId,
+                ApproverName = t.Approver != null ? $"{t.Approver.FirstName} {t.Approver.LastName}" : null,
                 Attachments = t.Attachments.Select(a => new
                 {
                     a.Id,
@@ -144,19 +185,60 @@ public class TicketController : ControllerBase
         if (dto.CategoryId == null || dto.CategoryId == 0)
             return BadRequest(new { message = "Category is required to create a ticket" });
 
-        var category = await _context.Categories.FindAsync(dto.CategoryId.Value);
+        var category = await _context.Categories
+            .Include(c => c.EntityAssignments)
+            .FirstOrDefaultAsync(c => c.Id == dto.CategoryId.Value);
+
         if (category == null)
             return BadRequest(new { message = "Invalid category" });
+
+        // Resolve requester's entity
+        int? entityId = null;
+        int? assignedToUserId = category.AssignedUserId; // fallback
+        int? approverUserId = category.ApproverId;       // fallback
+
+        if (dto.CreatedByUserId.HasValue)
+        {
+            var requester = await _context.Users
+                .Include(u => u.Entity)
+                .FirstOrDefaultAsync(u => u.Id == dto.CreatedByUserId.Value);
+
+            if (requester?.EntityId != null)
+            {
+                entityId = requester.EntityId;
+
+                // Look up entity-specific assignment
+                var assignment = category.EntityAssignments
+                    .FirstOrDefault(a => a.EntityId == requester.EntityId && a.IsActive);
+
+                if (assignment != null)
+                {
+                    assignedToUserId = assignment.AssignedUserId;
+                    if (assignment.ApproverId.HasValue)
+                        approverUserId = assignment.ApproverId;
+                }
+            }
+        }
+
+        // Determine initial status based on ApprovalType
+        var initialStatus = category.ApprovalType == ApprovalType.BeforeWork
+            ? TicketStatus.PendingApproval.ToString()
+            : TicketStatus.Open.ToString();
 
         var ticket = new Ticket
         {
             Title = dto.Title,
             Description = dto.Description,
-            Status = dto.Status.ToString(),
+            Status = initialStatus,
             Priority = dto.Priority.ToString(),
+            ApprovalType = category.ApprovalType.ToString(),
+            ApprovalStatus = ApprovalStatus.NotRequired.ToString(),
             CategoryId = dto.CategoryId,
+            EntityId = entityId,
             CreatedByUserId = dto.CreatedByUserId,
-            AssignedToUserId = category.AssignedUserId,
+            // BeforeWork: don't assign technician yet — assign after approval
+            AssignedToUserId = category.ApprovalType == ApprovalType.BeforeWork ? null : assignedToUserId,
+            ApproverUserId = approverUserId,
             CreatedAt = DateTime.UtcNow
         };
 
@@ -174,8 +256,16 @@ public class TicketController : ControllerBase
         _context.Tickets.Add(ticket);
         await _context.SaveChangesAsync();
 
-        // 🔔 Notify assigned agent
-        await _notify.NotifyNewTicketAsync(ticket.Id, ticket.Title, ticket.AssignedToUserId);
+        if (category.ApprovalType == ApprovalType.BeforeWork)
+        {
+            // Notify approver immediately
+            await _notify.NotifyApprovalRequiredAsync(ticket.Id, ticket.Title, approverUserId);
+        }
+        else
+        {
+            // Notify assigned technician
+            await _notify.NotifyNewTicketAsync(ticket.Id, ticket.Title, assignedToUserId);
+        }
 
         return CreatedAtAction(nameof(GetById), new { id = ticket.Id }, new { id = ticket.Id });
     }
@@ -193,11 +283,141 @@ public class TicketController : ControllerBase
         ticket.UpdatedAt = DateTime.UtcNow;
 
         await _context.SaveChangesAsync();
-
-        // 🔔 Notify about status change
         await _notify.NotifyTicketUpdatedAsync(ticket.Id, ticket.Status);
 
         return Ok(new { ticket.Id, ticket.Title, ticket.Description, ticket.Status, ticket.Priority, ticket.UpdatedAt });
+    }
+
+    // PATCH: api/ticket/{id}/markdone
+    // Technician marks work complete
+    [HttpPatch("{id}/markdone")]
+    public async Task<IActionResult> MarkDone(int id, [FromBody] MarkDoneDto dto)
+    {
+        var ticket = await _context.Tickets
+            .Include(t => t.Category)
+            .FirstOrDefaultAsync(t => t.Id == id);
+
+        if (ticket == null) return NotFound();
+        if (ticket.Status == "Closed" || ticket.Status == "Cancelled")
+            return BadRequest(new { message = "Ticket is already closed" });
+        if (ticket.ApprovalType == "BeforeWork" && ticket.Status != "InProgress")
+            return BadRequest(new { message = "Ticket must be In Progress to mark as done" });
+
+        if (ticket.ApprovalType == "AfterWork")
+        {
+            // Needs approval after work
+            ticket.Status = TicketStatus.PendingApproval.ToString();
+            ticket.ApprovalStatus = ApprovalStatus.NotRequired.ToString(); // fresh submission
+            ticket.UpdatedAt = DateTime.UtcNow;
+            await _context.SaveChangesAsync();
+
+            // Post system comment
+            await PostSystemComment(ticket.Id, $"🔔 Work marked as done by technician. Awaiting approval.");
+
+            // Notify approver
+            await _notify.NotifyApprovalRequiredAsync(ticket.Id, ticket.Title, ticket.ApproverUserId);
+        }
+        else
+        {
+            // No approval needed — close directly
+            ticket.Status = TicketStatus.Closed.ToString();
+            ticket.ApprovalStatus = ApprovalStatus.NotRequired.ToString();
+            ticket.UpdatedAt = DateTime.UtcNow;
+            await _context.SaveChangesAsync();
+
+            await PostSystemComment(ticket.Id, "✅ Ticket closed by technician.");
+            await _notify.NotifyTicketUpdatedAsync(ticket.Id, "Closed");
+        }
+
+        return Ok(new { ticket.Status, ticket.ApprovalStatus });
+    }
+
+    // PATCH: api/ticket/{id}/approve
+    // Approver approves the ticket
+    [HttpPatch("{id}/approve")]
+    public async Task<IActionResult> Approve(int id, [FromBody] ApproveRejectDto dto)
+    {
+        var ticket = await _context.Tickets.FindAsync(id);
+        if (ticket == null) return NotFound();
+        if (ticket.Status != "PendingApproval")
+            return BadRequest(new { message = "Ticket is not awaiting approval" });
+        if (ticket.ApproverUserId != dto.UserId)
+            return BadRequest(new { message = "You are not the approver for this ticket" });
+
+        ticket.ApprovalStatus = ApprovalStatus.Approved.ToString();
+        ticket.ApprovedByUserId = dto.UserId;
+        ticket.UpdatedAt = DateTime.UtcNow;
+
+        if (ticket.ApprovalType == "BeforeWork")
+        {
+            // Assign technician and move to Open/Assigned
+            ticket.Status = TicketStatus.Open.ToString();
+
+            // Resolve technician from entity assignment
+            var category = await _context.Categories
+                .Include(c => c.EntityAssignments)
+                .FirstOrDefaultAsync(c => c.Id == ticket.CategoryId);
+
+            if (category != null)
+            {
+                var assignment = category.EntityAssignments
+                    .FirstOrDefault(a => a.EntityId == ticket.EntityId && a.IsActive);
+                ticket.AssignedToUserId = assignment?.AssignedUserId ?? category.AssignedUserId;
+            }
+
+            await _context.SaveChangesAsync();
+            await PostSystemComment(ticket.Id, "✅ Pre-approval granted. Ticket assigned to technician.");
+            await _notify.NotifyNewTicketAsync(ticket.Id, ticket.Title, ticket.AssignedToUserId);
+        }
+        else
+        {
+            // AfterWork — close the ticket
+            ticket.Status = TicketStatus.Closed.ToString();
+            await _context.SaveChangesAsync();
+            await PostSystemComment(ticket.Id, "✅ Ticket approved and closed.");
+            await _notify.NotifyTicketUpdatedAsync(ticket.Id, "Approved and Closed");
+        }
+
+        return Ok(new { ticket.Status, ticket.ApprovalStatus });
+    }
+
+    // PATCH: api/ticket/{id}/reject
+    // Approver rejects the ticket
+    [HttpPatch("{id}/reject")]
+    public async Task<IActionResult> Reject(int id, [FromBody] ApproveRejectDto dto)
+    {
+        var ticket = await _context.Tickets.FindAsync(id);
+        if (ticket == null) return NotFound();
+        if (ticket.Status != "PendingApproval")
+            return BadRequest(new { message = "Ticket is not awaiting approval" });
+        if (ticket.ApproverUserId != dto.UserId)
+            return BadRequest(new { message = "You are not the approver for this ticket" });
+        if (string.IsNullOrWhiteSpace(dto.Reason))
+            return BadRequest(new { message = "Rejection reason is required" });
+
+        ticket.ApprovalStatus = ApprovalStatus.Rejected.ToString();
+        ticket.ApprovedByUserId = dto.UserId;
+        ticket.UpdatedAt = DateTime.UtcNow;
+
+        if (ticket.ApprovalType == "BeforeWork")
+        {
+            // Pre-approval rejected — cancel the ticket permanently
+            ticket.Status = TicketStatus.Cancelled.ToString();
+            await _context.SaveChangesAsync();
+            await PostSystemComment(ticket.Id, $"❌ Request rejected. Reason: {dto.Reason}");
+            await _notify.NotifyTicketUpdatedAsync(ticket.Id, "Rejected");
+        }
+        else
+        {
+            // Post-approval rejected — reopen to In Progress
+            ticket.Status = TicketStatus.InProgress.ToString();
+            ticket.ApprovalStatus = ApprovalStatus.Rejected.ToString();
+            await _context.SaveChangesAsync();
+            await PostSystemComment(ticket.Id, $"❌ Approval rejected. Reason: {dto.Reason}\nPlease resolve and resubmit.");
+            await _notify.NotifyTicketUpdatedAsync(ticket.Id, "Approval Rejected — needs rework");
+        }
+
+        return Ok(new { ticket.Status, ticket.ApprovalStatus });
     }
 
     [HttpPatch("{id}/assign")]
@@ -208,7 +428,7 @@ public class TicketController : ControllerBase
             .FirstOrDefaultAsync(t => t.Id == id);
 
         if (ticket == null) return NotFound();
-        if (ticket.Status == "Closed")
+        if (ticket.Status == "Closed" || ticket.Status == "Cancelled")
             return BadRequest(new { message = "Cannot reassign a closed ticket. Reopen it first." });
 
         var technician = await _context.Users.FindAsync(dto.TechnicianUserId);
@@ -217,12 +437,9 @@ public class TicketController : ControllerBase
 
         ticket.AssignedToUserId = dto.TechnicianUserId;
         ticket.UpdatedAt = DateTime.UtcNow;
-
         await _context.SaveChangesAsync();
 
-        // 🔔 Notify new assignee
         await _notify.NotifyTicketUpdatedAsync(ticket.Id, "Assigned to you");
-
         return Ok(new { ticket.Id, ticket.Status, ticket.AssignedToUserId, ticket.UpdatedAt });
     }
 
@@ -234,7 +451,7 @@ public class TicketController : ControllerBase
             .FirstOrDefaultAsync(t => t.Id == id);
 
         if (ticket == null) return NotFound();
-        if (ticket.Status != "Closed")
+        if (ticket.Status != "Closed" && ticket.Status != "Cancelled")
             return BadRequest(new { message = "Ticket is not closed" });
 
         if (dto.IsRequester)
@@ -245,13 +462,12 @@ public class TicketController : ControllerBase
                 return BadRequest(new { message = "Reopen window has expired. Only an Admin can reopen this ticket." });
         }
 
-        ticket.Status = "Open";
+        ticket.Status = TicketStatus.Open.ToString();
+        ticket.ApprovalStatus = ApprovalStatus.NotRequired.ToString();
         ticket.UpdatedAt = DateTime.UtcNow;
         await _context.SaveChangesAsync();
 
-        // 🔔 Notify ticket reopened
         await _notify.NotifyTicketUpdatedAsync(ticket.Id, "Reopened");
-
         return Ok(new { message = "Ticket reopened successfully", ticket.Status });
     }
 
@@ -276,10 +492,8 @@ public class TicketController : ControllerBase
                 t.AssignedToUserId == currentUserId.Value ||
                 t.CreatedByUserId == currentUserId.Value);
 
-        if (status != null)
-            query = query.Where(t => t.Status == status.ToString());
-        if (priority != null)
-            query = query.Where(t => t.Priority == priority.ToString());
+        if (status.HasValue) query = query.Where(t => t.Status == status.Value.ToString());
+        if (priority.HasValue) query = query.Where(t => t.Priority == priority.Value.ToString());
         if (!string.IsNullOrEmpty(search))
             query = query.Where(t =>
                 t.Title.Contains(search) ||
@@ -304,6 +518,8 @@ public class TicketController : ControllerBase
                 t.Title,
                 t.Status,
                 t.Priority,
+                t.ApprovalStatus,
+                t.ApprovalType,
                 CategoryName = t.Category != null ? t.Category.Name : "",
                 RequesterName = t.CreatedBy != null ? $"{t.CreatedBy.FirstName} {t.CreatedBy.LastName}".Trim() : "",
                 RequesterEntity = t.CreatedBy != null && t.CreatedBy.Entity != null ? t.CreatedBy.Entity.Name : "",
@@ -316,8 +532,7 @@ public class TicketController : ControllerBase
         using var wb = new XLWorkbook();
         var ws = wb.Worksheets.Add("Tickets");
 
-        // Header row
-        var headers = new[] { "#", "ID", "Title", "Status", "Priority", "Category", "Requester", "Requester Entity", "Technician", "Created", "Closed", "Days Open" };
+        var headers = new[] { "#", "ID", "Title", "Status", "Approval", "Priority", "Category", "Requester", "Entity", "Technician", "Created", "Closed", "Days Open" };
         for (int i = 0; i < headers.Length; i++)
         {
             var cell = ws.Cell(1, i + 1);
@@ -328,7 +543,6 @@ public class TicketController : ControllerBase
             cell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
         }
 
-        // Data rows
         for (int i = 0; i < tickets.Count; i++)
         {
             var t = tickets[i];
@@ -344,39 +558,35 @@ public class TicketController : ControllerBase
             ws.Cell(row, 2).Value = $"#{t.Id}";
             ws.Cell(row, 3).Value = t.Title;
             ws.Cell(row, 4).Value = t.Status;
-            ws.Cell(row, 5).Value = t.Priority;
-            ws.Cell(row, 6).Value = t.CategoryName;
-            ws.Cell(row, 7).Value = t.RequesterName;
-            ws.Cell(row, 8).Value = t.RequesterEntity;
-            ws.Cell(row, 9).Value = t.TechnicianName;
-            ws.Cell(row, 10).Value = createdIst.ToString("dd MMM yyyy");
-            ws.Cell(row, 11).Value = closedIst.HasValue ? closedIst.Value.ToString("dd MMM yyyy") : "—";
-            ws.Cell(row, 12).Value = daysOpen.HasValue ? $"{daysOpen}d" : "—";
+            ws.Cell(row, 5).Value = t.ApprovalStatus;
+            ws.Cell(row, 6).Value = t.Priority;
+            ws.Cell(row, 7).Value = t.CategoryName;
+            ws.Cell(row, 8).Value = t.RequesterName;
+            ws.Cell(row, 9).Value = t.RequesterEntity;
+            ws.Cell(row, 10).Value = t.TechnicianName;
+            ws.Cell(row, 11).Value = createdIst.ToString("dd MMM yyyy");
+            ws.Cell(row, 12).Value = closedIst.HasValue ? closedIst.Value.ToString("dd MMM yyyy") : "—";
+            ws.Cell(row, 13).Value = daysOpen.HasValue ? $"{daysOpen}d" : "—";
 
-            // Alternate row shading
             if (i % 2 == 1)
-            {
-                for (int c = 1; c <= 12; c++)
+                for (int c = 1; c <= 13; c++)
                     ws.Cell(row, c).Style.Fill.BackgroundColor = XLColor.FromHtml("#f8f7ff");
-            }
 
-            // Status colour
             ws.Cell(row, 4).Style.Font.FontColor = t.Status == "Open"
                 ? XLColor.FromHtml("#dc2626")
                 : t.Status == "Closed" ? XLColor.FromHtml("#16a34a")
+                : t.Status == "PendingApproval" ? XLColor.FromHtml("#7c3aed")
+                : t.Status == "Cancelled" ? XLColor.FromHtml("#6b7280")
                 : XLColor.FromHtml("#d97706");
 
-            // Days colour
             if (daysOpen.HasValue)
-                ws.Cell(row, 12).Style.Font.FontColor = XLColor.FromHtml("#059669");
+                ws.Cell(row, 13).Style.Font.FontColor = XLColor.FromHtml("#059669");
         }
 
-        // Auto-fit columns
         ws.Columns().AdjustToContents();
-        ws.Column(3).Width = Math.Min(ws.Column(3).Width, 45); // cap Title width
+        ws.Column(3).Width = Math.Min(ws.Column(3).Width, 45);
 
-        // Border on whole table
-        var tableRange = ws.Range(1, 1, tickets.Count + 1, 12);
+        var tableRange = ws.Range(1, 1, tickets.Count + 1, 13);
         tableRange.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
         tableRange.Style.Border.InsideBorder = XLBorderStyleValues.Hair;
 
@@ -384,10 +594,9 @@ public class TicketController : ControllerBase
         wb.SaveAs(stream);
         stream.Position = 0;
 
-        var fileName = $"Tickets_{DateTime.Now:yyyyMMdd_HHmm}.xlsx";
         return File(stream.ToArray(),
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            fileName);
+            $"Tickets_{DateTime.Now:yyyyMMdd_HHmm}.xlsx");
     }
 
     [HttpDelete("{id}")]
@@ -395,13 +604,34 @@ public class TicketController : ControllerBase
     {
         var ticket = await _context.Tickets.FindAsync(id);
         if (ticket == null) return NotFound("Ticket not found");
-
         _context.Tickets.Remove(ticket);
         await _context.SaveChangesAsync();
-
         return Ok("Ticket deleted successfully");
+    }
+
+    // ── Helpers ───────────────────────────────────────────────────────────────
+
+    private async Task PostSystemComment(int ticketId, string message)
+    {
+        var systemComment = new TicketComment
+        {
+            TicketId = ticketId,
+            Message = message,
+            UserId = 1, // System user — SuperAdmin Id=1 as fallback
+            CreatedAt = DateTime.UtcNow,
+            IsSystemMessage = true
+        };
+        _context.TicketComments.Add(systemComment);
+        await _context.SaveChangesAsync();
     }
 }
 
+// ── DTOs ──────────────────────────────────────────────────────────────────────
 public class AssignTicketDto { public int TechnicianUserId { get; set; } }
 public class ReopenTicketDto { public bool IsRequester { get; set; } }
+public class MarkDoneDto { public int UserId { get; set; } }
+public class ApproveRejectDto
+{
+    public int UserId { get; set; }
+    public string? Reason { get; set; }
+}

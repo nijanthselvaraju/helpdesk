@@ -10,11 +10,10 @@ public class NotificationHelper
 
     public NotificationHelper(FcmService fcm, AppDbContext context)
     {
-        _fcm     = fcm;
+        _fcm = fcm;
         _context = context;
     }
 
-    // Notify when ticket status changes
     public async Task NotifyTicketUpdatedAsync(int ticketId, string newStatus)
     {
         var ticket = await _context.Tickets
@@ -26,11 +25,9 @@ public class NotificationHelper
 
         var tokens = new List<string>();
 
-        // Notify requester
         if (ticket.CreatedBy?.FcmToken != null)
             tokens.Add(ticket.CreatedBy.FcmToken);
 
-        // Notify assigned agent
         if (ticket.AssignedTo?.FcmToken != null &&
             ticket.AssignedTo.FcmToken != ticket.CreatedBy?.FcmToken)
             tokens.Add(ticket.AssignedTo.FcmToken);
@@ -41,7 +38,6 @@ public class NotificationHelper
             ticketId);
     }
 
-    // Notify when new comment added
     public async Task NotifyCommentAddedAsync(int ticketId, string commenterName)
     {
         var ticket = await _context.Tickets
@@ -66,7 +62,6 @@ public class NotificationHelper
             ticketId);
     }
 
-    // Notify agents when new ticket created
     public async Task NotifyNewTicketAsync(int ticketId, string title, int? assignedToUserId)
     {
         if (assignedToUserId == null) return;
@@ -78,6 +73,36 @@ public class NotificationHelper
             agent.FcmToken,
             "New Ticket Assigned",
             $"#{ticketId}: {title}",
+            ticketId);
+    }
+
+    // Notify approver when ticket is pending their approval
+    public async Task NotifyApprovalRequiredAsync(int ticketId, string title, int? approverUserId)
+    {
+        if (approverUserId == null) return;
+
+        var approver = await _context.Users.FindAsync(approverUserId.Value);
+        if (approver?.FcmToken == null) return;
+
+        await _fcm.SendNotificationAsync(
+            approver.FcmToken,
+            "Approval Required",
+            $"#{ticketId}: {title} is awaiting your approval",
+            ticketId);
+    }
+
+    // Notify technician when approval is rejected
+    public async Task NotifyApprovalRejectedAsync(int ticketId, string title, int? technicianUserId)
+    {
+        if (technicianUserId == null) return;
+
+        var technician = await _context.Users.FindAsync(technicianUserId.Value);
+        if (technician?.FcmToken == null) return;
+
+        await _fcm.SendNotificationAsync(
+            technician.FcmToken,
+            "Approval Rejected",
+            $"#{ticketId}: {title} was rejected — please review and resubmit",
             ticketId);
     }
 }

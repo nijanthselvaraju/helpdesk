@@ -3,7 +3,11 @@
     public enum TicketStatus
     {
         Open,
+        Assigned,
         InProgress,
-        Closed
+        Resolved,
+        PendingApproval,
+        Closed,
+        Cancelled
     }
 }

@@ -30,6 +30,13 @@ namespace TicketingSystem.API.Migrations
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("ApprovalType")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<int?>("ApproverId")
+                        .HasColumnType("int");
+
                     b.Property<int>("AssignedUserId")
                         .HasColumnType("int");
 
@@ -39,15 +46,66 @@ namespace TicketingSystem.API.Migrations
                     b.Property<string>("Description")
                         .HasColumnType("longtext");
 
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("tinyint(1)");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("longtext");
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ApproverId");
+
                     b.HasIndex("AssignedUserId");
 
                     b.ToTable("Categories");
+                });
+
+            modelBuilder.Entity("TicketingSystem.API.Models.CategoryEntityAssignment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("ApproverId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("AssignedUserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("AutoCloseAfterDays")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CategoryId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int>("EntityId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApproverId");
+
+                    b.HasIndex("AssignedUserId");
+
+                    b.HasIndex("EntityId");
+
+                    b.HasIndex("CategoryId", "EntityId")
+                        .IsUnique();
+
+                    b.ToTable("CategoryEntityAssignments");
                 });
 
             modelBuilder.Entity("TicketingSystem.API.Models.Entity", b =>
@@ -137,79 +195,93 @@ namespace TicketingSystem.API.Migrations
                         new
                         {
                             Id = 1,
-                            CreatedAt = new DateTime(2026, 7, 25, 4, 17, 43, 576, DateTimeKind.Utc).AddTicks(4383),
+                            CreatedAt = new DateTime(2026, 8, 1, 10, 30, 29, 288, DateTimeKind.Utc).AddTicks(6276),
                             Description = "User can create new tickets",
                             Name = "CanCreateTicket"
                         },
                         new
                         {
                             Id = 2,
-                            CreatedAt = new DateTime(2026, 7, 25, 4, 17, 43, 576, DateTimeKind.Utc).AddTicks(5030),
+                            CreatedAt = new DateTime(2026, 8, 1, 10, 30, 29, 288, DateTimeKind.Utc).AddTicks(7093),
                             Description = "User can edit tickets",
                             Name = "CanEditTicket"
                         },
                         new
                         {
                             Id = 3,
-                            CreatedAt = new DateTime(2026, 7, 25, 4, 17, 43, 576, DateTimeKind.Utc).AddTicks(5032),
+                            CreatedAt = new DateTime(2026, 8, 1, 10, 30, 29, 288, DateTimeKind.Utc).AddTicks(7095),
                             Description = "User can delete tickets",
                             Name = "CanDeleteTicket"
                         },
                         new
                         {
                             Id = 4,
-                            CreatedAt = new DateTime(2026, 7, 25, 4, 17, 43, 576, DateTimeKind.Utc).AddTicks(5032),
+                            CreatedAt = new DateTime(2026, 8, 1, 10, 30, 29, 288, DateTimeKind.Utc).AddTicks(7096),
                             Description = "User can view their own and assigned tickets",
                             Name = "CanViewTicket"
                         },
                         new
                         {
                             Id = 5,
-                            CreatedAt = new DateTime(2026, 7, 25, 4, 17, 43, 576, DateTimeKind.Utc).AddTicks(5033),
+                            CreatedAt = new DateTime(2026, 8, 1, 10, 30, 29, 288, DateTimeKind.Utc).AddTicks(7097),
                             Description = "User can assign tickets to technicians",
                             Name = "CanAssignTicket"
                         },
                         new
                         {
                             Id = 6,
-                            CreatedAt = new DateTime(2026, 7, 25, 4, 17, 43, 576, DateTimeKind.Utc).AddTicks(5036),
+                            CreatedAt = new DateTime(2026, 8, 1, 10, 30, 29, 288, DateTimeKind.Utc).AddTicks(7109),
                             Description = "User can comment on tickets",
                             Name = "CanCommentTicket"
                         },
                         new
                         {
                             Id = 7,
-                            CreatedAt = new DateTime(2026, 7, 25, 4, 17, 43, 576, DateTimeKind.Utc).AddTicks(5037),
+                            CreatedAt = new DateTime(2026, 8, 1, 10, 30, 29, 288, DateTimeKind.Utc).AddTicks(7109),
                             Description = "User can create/edit categories",
                             Name = "CanManageCategories"
                         },
                         new
                         {
                             Id = 8,
-                            CreatedAt = new DateTime(2026, 7, 25, 4, 17, 43, 576, DateTimeKind.Utc).AddTicks(5038),
+                            CreatedAt = new DateTime(2026, 8, 1, 10, 30, 29, 288, DateTimeKind.Utc).AddTicks(7110),
                             Description = "User can view/manage all users",
                             Name = "CanManageUsers"
                         },
                         new
                         {
                             Id = 9,
-                            CreatedAt = new DateTime(2026, 7, 25, 4, 17, 43, 576, DateTimeKind.Utc).AddTicks(5038),
+                            CreatedAt = new DateTime(2026, 8, 1, 10, 30, 29, 288, DateTimeKind.Utc).AddTicks(7111),
                             Description = "User can reopen closed tickets at any time",
                             Name = "CanReopenTicket"
                         },
                         new
                         {
                             Id = 10,
-                            CreatedAt = new DateTime(2026, 7, 25, 4, 17, 43, 576, DateTimeKind.Utc).AddTicks(5040),
+                            CreatedAt = new DateTime(2026, 8, 1, 10, 30, 29, 288, DateTimeKind.Utc).AddTicks(7113),
                             Description = "User can view all tickets regardless of ownership",
                             Name = "CanViewAllTickets"
                         },
                         new
                         {
                             Id = 11,
-                            CreatedAt = new DateTime(2026, 7, 25, 4, 17, 43, 576, DateTimeKind.Utc).AddTicks(5040),
+                            CreatedAt = new DateTime(2026, 8, 1, 10, 30, 29, 288, DateTimeKind.Utc).AddTicks(7114),
                             Description = "User can close tickets",
                             Name = "CanCloseTicket"
+                        },
+                        new
+                        {
+                            Id = 12,
+                            CreatedAt = new DateTime(2026, 8, 1, 10, 30, 29, 288, DateTimeKind.Utc).AddTicks(7114),
+                            Description = "User can approve or reject tickets in approval workflow",
+                            Name = "CanApproveTicket"
+                        },
+                        new
+                        {
+                            Id = 13,
+                            CreatedAt = new DateTime(2026, 8, 1, 10, 30, 29, 288, DateTimeKind.Utc).AddTicks(7115),
+                            Description = "Technician can mark a ticket as resolved/done",
+                            Name = "CanMarkTicketDone"
                         });
                 });
 
@@ -240,28 +312,28 @@ namespace TicketingSystem.API.Migrations
                         new
                         {
                             Id = 1,
-                            CreatedAt = new DateTime(2026, 7, 25, 4, 17, 43, 576, DateTimeKind.Utc).AddTicks(9443),
+                            CreatedAt = new DateTime(2026, 8, 1, 10, 30, 29, 289, DateTimeKind.Utc).AddTicks(3597),
                             Description = "Super Administrator with full access",
                             Name = "SuperAdmin"
                         },
                         new
                         {
                             Id = 2,
-                            CreatedAt = new DateTime(2026, 7, 25, 4, 17, 43, 576, DateTimeKind.Utc).AddTicks(9996),
+                            CreatedAt = new DateTime(2026, 8, 1, 10, 30, 29, 289, DateTimeKind.Utc).AddTicks(4174),
                             Description = "Administrator",
                             Name = "Admin"
                         },
                         new
                         {
                             Id = 3,
-                            CreatedAt = new DateTime(2026, 7, 25, 4, 17, 43, 576, DateTimeKind.Utc).AddTicks(9998),
+                            CreatedAt = new DateTime(2026, 8, 1, 10, 30, 29, 289, DateTimeKind.Utc).AddTicks(4176),
                             Description = "Regular User (Requester)",
                             Name = "User"
                         },
                         new
                         {
                             Id = 4,
-                            CreatedAt = new DateTime(2026, 7, 25, 4, 17, 43, 576, DateTimeKind.Utc).AddTicks(9999),
+                            CreatedAt = new DateTime(2026, 8, 1, 10, 30, 29, 289, DateTimeKind.Utc).AddTicks(4178),
                             Description = "Support Technician",
                             Name = "Technician"
                         });
@@ -358,6 +430,18 @@ namespace TicketingSystem.API.Migrations
                         },
                         new
                         {
+                            Id = 31,
+                            PermissionId = 12,
+                            RoleId = 1
+                        },
+                        new
+                        {
+                            Id = 32,
+                            PermissionId = 13,
+                            RoleId = 1
+                        },
+                        new
+                        {
                             Id = 5,
                             PermissionId = 1,
                             RoleId = 2
@@ -418,6 +502,12 @@ namespace TicketingSystem.API.Migrations
                         },
                         new
                         {
+                            Id = 33,
+                            PermissionId = 12,
+                            RoleId = 2
+                        },
+                        new
+                        {
                             Id = 8,
                             PermissionId = 1,
                             RoleId = 3
@@ -469,6 +559,12 @@ namespace TicketingSystem.API.Migrations
                             Id = 30,
                             PermissionId = 11,
                             RoleId = 4
+                        },
+                        new
+                        {
+                            Id = 34,
+                            PermissionId = 13,
+                            RoleId = 4
                         });
                 });
 
@@ -479,6 +575,20 @@ namespace TicketingSystem.API.Migrations
                         .HasColumnType("int");
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ApprovalStatus")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("ApprovalType")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<int?>("ApprovedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ApproverUserId")
+                        .HasColumnType("int");
 
                     b.Property<int?>("AssignedToUserId")
                         .HasColumnType("int");
@@ -495,6 +605,9 @@ namespace TicketingSystem.API.Migrations
                     b.Property<string>("Description")
                         .IsRequired()
                         .HasColumnType("longtext");
+
+                    b.Property<int?>("EntityId")
+                        .HasColumnType("int");
 
                     b.Property<string>("Priority")
                         .IsRequired()
@@ -513,11 +626,17 @@ namespace TicketingSystem.API.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ApprovedByUserId");
+
+                    b.HasIndex("ApproverUserId");
+
                     b.HasIndex("AssignedToUserId");
 
                     b.HasIndex("CategoryId");
 
                     b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("EntityId");
 
                     b.ToTable("Tickets");
                 });
@@ -567,6 +686,9 @@ namespace TicketingSystem.API.Migrations
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime(6)");
+
+                    b.Property<bool>("IsSystemMessage")
+                        .HasColumnType("tinyint(1)");
 
                     b.Property<string>("Message")
                         .IsRequired()
@@ -672,13 +794,54 @@ namespace TicketingSystem.API.Migrations
 
             modelBuilder.Entity("TicketingSystem.API.Models.Category", b =>
                 {
+                    b.HasOne("TicketingSystem.API.Models.User", "Approver")
+                        .WithMany()
+                        .HasForeignKey("ApproverId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("TicketingSystem.API.Models.User", "AssignedUser")
                         .WithMany()
                         .HasForeignKey("AssignedUserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.Navigation("Approver");
+
                     b.Navigation("AssignedUser");
+                });
+
+            modelBuilder.Entity("TicketingSystem.API.Models.CategoryEntityAssignment", b =>
+                {
+                    b.HasOne("TicketingSystem.API.Models.User", "Approver")
+                        .WithMany()
+                        .HasForeignKey("ApproverId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("TicketingSystem.API.Models.User", "AssignedUser")
+                        .WithMany()
+                        .HasForeignKey("AssignedUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("TicketingSystem.API.Models.Category", "Category")
+                        .WithMany("EntityAssignments")
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("TicketingSystem.API.Models.Entity", "Entity")
+                        .WithMany()
+                        .HasForeignKey("EntityId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Approver");
+
+                    b.Navigation("AssignedUser");
+
+                    b.Navigation("Category");
+
+                    b.Navigation("Entity");
                 });
 
             modelBuilder.Entity("TicketingSystem.API.Models.RolePermission", b =>
@@ -702,6 +865,16 @@ namespace TicketingSystem.API.Migrations
 
             modelBuilder.Entity("TicketingSystem.API.Models.Ticket", b =>
                 {
+                    b.HasOne("TicketingSystem.API.Models.User", "ApprovedBy")
+                        .WithMany()
+                        .HasForeignKey("ApprovedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("TicketingSystem.API.Models.User", "Approver")
+                        .WithMany()
+                        .HasForeignKey("ApproverUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("TicketingSystem.API.Models.User", "AssignedTo")
                         .WithMany()
                         .HasForeignKey("AssignedToUserId")
@@ -717,11 +890,22 @@ namespace TicketingSystem.API.Migrations
                         .HasForeignKey("CreatedByUserId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("TicketingSystem.API.Models.Entity", "Entity")
+                        .WithMany()
+                        .HasForeignKey("EntityId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("ApprovedBy");
+
+                    b.Navigation("Approver");
+
                     b.Navigation("AssignedTo");
 
                     b.Navigation("Category");
 
                     b.Navigation("CreatedBy");
+
+                    b.Navigation("Entity");
                 });
 
             modelBuilder.Entity("TicketingSystem.API.Models.TicketAttachment", b =>
@@ -780,6 +964,11 @@ namespace TicketingSystem.API.Migrations
                     b.Navigation("Role");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("TicketingSystem.API.Models.Category", b =>
+                {
+                    b.Navigation("EntityAssignments");
                 });
 
             modelBuilder.Entity("TicketingSystem.API.Models.Permission", b =>
